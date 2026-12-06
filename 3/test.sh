@@ -16,4 +16,7 @@ cp ../1a/Checkpoint2-dbase.sqlite3 "$TMP/neg.sqlite3"
 sqlite3 "$TMP/neg.sqlite3" ".read Checkpoint3-script.sql" >/dev/null 2>&1
 if printf 'PRAGMA foreign_keys=ON;\nUPDATE Event SET ev_current_size=ev_capacity WHERE ev_event_id=2;\nINSERT INTO RSVPs_Event(p_passenger_id,ev_event_id) VALUES (150,2);\n' | sqlite3 "$TMP/neg.sqlite3" 2>&1 | grep -q .; then
   echo "PASS: RSVP to full event rejected"; else echo "FAIL: full event accepted RSVP"; fail=1; fi
+# a closed excursion must refuse bookings even after its capacity is raised
+if printf 'PRAGMA foreign_keys=ON;\nUPDATE Excursion SET ex_capacity=ex_capacity+5 WHERE ex_excursion_id=4;\nINSERT INTO Books_Excursion(p_passenger_id,ex_excursion_id) VALUES (150,4);\n' | sqlite3 "$TMP/neg.sqlite3" 2>&1 | grep -q 'closed'; then
+  echo "PASS: closed excursion refuses bookings"; else echo "FAIL: closed excursion accepted a booking"; fail=1; fi
 exit $fail

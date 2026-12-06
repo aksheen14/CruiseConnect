@@ -11,6 +11,7 @@ The default database is ../3/Checkpoint3-dbase.sqlite3 (see 3/build_app_db.sh).
 import os
 import sqlite3 as sq
 import sys
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from db import DatabaseManager
@@ -59,6 +60,33 @@ def ask_money(prompt):
             print("  The amount must be 0 or more with at most 2 decimal places.")
             continue
         return float(value)
+
+
+def ask_text(prompt, max_len=100):
+    """Asks for non-empty text up to max_len characters; None = cancel."""
+    while True:
+        text = input(f"{prompt} (Enter to cancel): ").strip()
+        if text == "":
+            return None
+        if len(text) > max_len:
+            print(f"  Please keep it under {max_len} characters.")
+            continue
+        return text
+
+
+def ask_datetime(prompt):
+    """
+    Asks for a date and time as YYYY-MM-DD HH:MM and returns it in the database
+    format 'YYYY-MM-DD HH:MM:SS'; None = cancel.
+    """
+    while True:
+        text = input(f"{prompt} as YYYY-MM-DD HH:MM (Enter to cancel): ").strip()
+        if text == "":
+            return None
+        try:
+            return datetime.strptime(text, "%Y-%m-%d %H:%M").strftime("%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            print("  That is not a valid date and time, e.g. 2027-03-03 17:00.")
 
 
 def ask_choice(title, options):
@@ -164,6 +192,9 @@ def rsvp_passenger(db):
         return
     if event[0]["ev_current_size"] >= event[0]["ev_capacity"]:
         print(f"  Rejected: {event[0]['ev_name']} is full ({event[0]['ev_capacity']} of {event[0]['ev_capacity']}).")
+        return
+    if db.read("SELECT 1 FROM Activity_Closure WHERE ac_type = 'EVENT' AND ac_activity_id = ?", (event_id,)):
+        print(f"  Rejected: {event[0]['ev_name']} has been closed.")
         return
     try:
         changed = db.write(
@@ -300,6 +331,70 @@ def move_passenger(db):
              "FROM Cabin WHERE c_cabin_id IN (?, ?)", (p["p_cabin_id"], cabin_id))
 
 
+def close_full_activity(db):
+    """
+    Staff 7: close a full excursion or event so it takes no more bookings/RSVPs.
+    Only full activities can be closed. The guarded INSERT repeats that check in SQL.
+    """
+    kind = ask_choice("Close which kind?", ["Excursion", "Event"])
+    if kind == 0:
+        return
+    if kind == 1:
+        label, table_sql, id_col, name_col, cur_col, cap_col = (
+            "EXCURSION", "Excursion", "ex_excursion_id", "ex_description", "ex_current_size", "ex_capacity")
+    else:
+        label, table_sql, id_col, name_col, cur_col, cap_col = (
+            "EVENT", "Event", "ev_event_id", "ev_name", "ev_current_size", "ev_capacity")
+    # column names above are fixed constants chosen by the program, never user text
+    print("\nFull activities that are still open:")
+    full = db.read(f"SELECT {id_col} AS id, {name_col} AS name, {cur_col} || '/' || {cap_col} AS filled "
+                   f"FROM {table_sql} T WHERE {cur_col} >= {cap_col} AND NOT EXISTS "
+                   f"(SELECT 1 FROM Activity_Closure A WHERE A.ac_type = ? AND A.ac_activity_id = T.{id_col}) "
+                   f"ORDER BY {id_col}", (label,))
+    print_table(full)
+    if not full:
+        return
+    activity_id = ask_int("Id to close")
+    if activity_id is None:
+        return
+    changed = db.write(
+        f"INSERT OR IGNORE INTO Activity_Closure (ac_type, ac_activity_id) "
+        f"SELECT ?, T.{id_col} FROM {table_sql} T WHERE T.{id_col} = ? AND T.{cur_col} >= T.{cap_col}",
+        (label, activity_id))
+    if changed:
+        print(f"  Done: {label.lower()} {activity_id} is closed. No more bookings will be accepted.")
+    else:
+        print(f"  Nothing changed: {label.lower()} {activity_id} is not full, does not exist, or is already closed.")
+
+
+def update_event_schedule(db):
+    """Staff 8: change an event's time or location."""
+    show(db, "SELECT ev_event_id AS id, ev_name, ev_location, ev_event_time FROM Event ORDER BY ev_event_id")
+    event_id = ask_int("Event id")
+    if event_id is None:
+        return
+    event = db.read("SELECT ev_name, ev_location, ev_event_time FROM Event WHERE ev_event_id = ?", (event_id,))
+    if not event:
+        print(f"  No event with id {event_id}.")
+        return
+    ev = event[0]
+    field = ask_choice("Update which field?", ["Time", "Location"])
+    if field == 0:
+        return
+    if field == 1:
+        value = ask_datetime(f"New time (currently {ev['ev_event_time']})")
+        sql, what = "UPDATE Event SET ev_event_time = ? WHERE ev_event_id = ?", "time"
+    else:
+        value = ask_text(f"New location (currently {ev['ev_location']})")
+        sql, what = "UPDATE Event SET ev_location = ? WHERE ev_event_id = ?", "location"
+    if value is None:
+        return
+    db.write(sql, (value, event_id))
+    print(f"  Done: {ev['ev_name']} {what} is now {value}.")
+    show(db, "SELECT ev_event_id AS id, ev_name, ev_location, ev_event_time FROM Event WHERE ev_event_id = ?",
+         (event_id,))
+
+
 # --------------------------------------------------------------------------
 # Menus
 # --------------------------------------------------------------------------
@@ -327,6 +422,8 @@ STAFF_ITEMS = [
     ("Staff workload summary", staff_workload),
     ("Update an excursion's cost or capacity", update_excursion),
     ("Move a passenger to another cabin", move_passenger),
+    ("Close a full excursion or event", close_full_activity),
+    ("Update an event's time or location", update_event_schedule),
 ]
 
 
