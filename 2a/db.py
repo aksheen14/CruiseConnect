@@ -34,17 +34,17 @@ class DatabaseManager():
         Raises:
             sqlite3.Error: db file doesn't exist
         """
-     #1) connect to db
+     #1) check db
         if not os.path.isfile(db):
             raise sq.Error(f"The db file, {db} does not exist")
 
-        # 2) store connection in self._conn
+     #2) store connection in self._conn
         self._conn = sq.connect(db)
         
      #3) turn on foreign keys
         self._conn.execute("PRAGMA foreign_keys = ON")
 
-     #4) set row_factory so columns can be looked up by name)
+     #4) set row_factory so columns can be looked up by name
         self._conn.row_factory = sq.Row
 
 
@@ -78,7 +78,7 @@ class DatabaseManager():
 
     def write(self, sql, params=()) -> int: 
         """ 
-        Writes to database for UPDATE, INSERT, DELETE. If returns 0, then no rows matched the conditions. Changes are rolled back first
+        Writes to database for UPDATE, INSERT, DELETE. If returns 0, then no rows matched the conditions. 
 
         Args:
             sql: sql query to run
@@ -89,8 +89,9 @@ class DatabaseManager():
 
         Raises:
             sqlite3.Error: db connection doesn't exist
-            sqlite3.IntegrityError: integrity errors (e.g. constaint failures)
+            sqlite3.IntegrityError: integrity errors (e.g. constraint failures) changes are rolled back
             sqlite3.Error: sql has a typo or names table that doesn't exist
+            
         """
         #1) check connection is active
         self.check_conn()
