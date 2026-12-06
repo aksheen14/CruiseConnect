@@ -478,7 +478,8 @@ def browse_excursions(db):
     if port is None:
         show(db, BOOKABLE_EXCURSIONS_SQL + "ORDER BY date, port")
     else:
-        show(db, BOOKABLE_EXCURSIONS_SQL + "AND V.ex_port_name = ? ORDER BY date", (port,))
+        # NOCASE so "nassau" matches "Nassau"
+        show(db, BOOKABLE_EXCURSIONS_SQL + "AND V.ex_port_name = ? COLLATE NOCASE ORDER BY date", (port,))
 
 
 def book_excursion(db):
@@ -576,6 +577,10 @@ def reserve_dining(db):
         return
     party = ask_int(f"Party size (up to {venue['dv_capacity']})")
     if party is None:
+        return
+    if party > venue["dv_capacity"]:
+        print(f"  Rejected: a party of {party} is larger than {venue['dv_name']}, "
+              f"which seats {venue['dv_capacity']}.")
         return
 
     if db.read("SELECT 1 FROM Reserves_Dining WHERE p_passenger_id = ? AND dv_venue_id = ? "
