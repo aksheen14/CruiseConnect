@@ -64,15 +64,54 @@ class DatabaseManager(self):
 
     # read(sql, params) → list of rows:
     def read(sql, params) -> list:
-    #     1) check connection is active
-        check_conn()
+       # 1) check connection is active
+        self.check_conn()
 
-    #     2) get a cursor from self._conn
+       # 2) get a cursor from self._conn
         cur = self._conn.cursor()
 
-    #     3) execute the sql with the params
+       # 3) execute the sql with the params
         cur.execute(sql, params)
 
-    #     4) fetch all rows and return them
+       # 4) fetch all rows and return them
         return cur.fetchall()
 
+    # write(sql, params) → number of rows changed:
+    def write(sql, params) -> str: 
+
+        #1) check connection is active
+        self.check_conn()
+        
+        #2) get a cursor from self._conn
+        cur = self._conn.cursor()
+
+        #3) try:
+        try:
+            #execute the sql with the params
+            result = cur.execute(sql, params).rowcount
+
+            #commit
+            self._conn.commit()
+
+            #return number of rows changed
+            return result
+        
+        #if it fails:
+        except: 
+            #rollback
+            cur.rollback()
+
+            #re-raise the error
+            raise Error
+        
+    # close():
+    def close():
+
+        # 1) if the connection is active:
+        self.check_conn()
+
+        # close self._conn
+        self._conn.close()
+        
+        # set self._conn to None
+        self._conn = None
