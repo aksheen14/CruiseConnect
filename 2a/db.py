@@ -1,6 +1,8 @@
 import sqlite3 as sq
-from sqlite3 import Error
 import os 
+
+
+
 class DatabaseManager():
 
     def __init__(self):
@@ -11,26 +13,35 @@ class DatabaseManager():
             raise sq.Error("There is no db connection, run connect(db)")
 
     def connect(self, db):
+        """ Connects to the db, stores the connection, turns on foreign keys,
+            sets up row.factory
+
+            Args:
+                name: db file
+
+            Returns:
+                N/A
+
+            Raises:
+                Error: db file doesn't exist
+        """
      #1) connect to db
         if not os.path.isfile(db):
-            raise sq.Error("The db file does not exist")
+            raise sq.Error(f"The db file, {db} does not exist")
 
-        try:
         # 2) store connection in self._conn
-            self._conn = sq.connect(db)
-        except sq.Error:
-            raise sq.Error("There was an error connecting to db, try again")
-
+        self._conn = sq.connect(db)
+        
      #3) turn on foreign keys
         self._conn.execute("PRAGMA foreign_keys = ON")
 
-     #(optional: set row_factory so columns can be looked up by name)
+     #4) set row_factory so columns can be looked up by name)
         self._conn.row_factory = sq.Row
 
 
 
     # read(sql, params) → list of rows:
-    def read(self, sql, params=None) -> list:
+    def read(self, sql, params=()) -> list:
        # 1) check connection is active
         self.check_conn()
 
@@ -44,7 +55,7 @@ class DatabaseManager():
         return cur.fetchall()
 
     # write(sql, params) → number of rows changed:
-    def write(self, sql, params) -> int: 
+    def write(self, sql, params=()) -> int: 
 
         #1) check connection is active
         self.check_conn()
@@ -64,13 +75,13 @@ class DatabaseManager():
             return result
         
         #if it fails:
-        except sq.Error:
+        except sq.Error as e:
             #rollback
             self._conn.rollback()
 
             #re-raise the error
-            raise sq.Error("Error writing, changes rolled back, try again")
-        
+            raise e 
+    
     # close():
     def close(self):
 
