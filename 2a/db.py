@@ -1,6 +1,6 @@
 import sqlite3 as sq
 from sqlite3 import Error
-
+import os 
 class DatabaseManager():
 
     def __init__(self):
@@ -8,15 +8,18 @@ class DatabaseManager():
 
     def check_conn(self):
         if self._conn is None:
-            raise sq.Error
+            raise sq.Error("There is no db connection, run connect(db)")
 
     def connect(self, db):
      #1) connect to db
+        if not os.path.isfile(db):
+            raise sq.Error("The db file does not exist")
+
         try:
         # 2) store connection in self._conn
             self._conn = sq.connect(db)
         except sq.Error:
-            raise sq.Error
+            raise sq.Error("There was an error connecting to db, try again")
 
      #3) turn on foreign keys
         self._conn.execute("PRAGMA foreign_keys = ON")
@@ -27,7 +30,7 @@ class DatabaseManager():
 
 
     # read(sql, params) → list of rows:
-    def read(self, sql, params) -> list:
+    def read(self, sql, params=None) -> list:
        # 1) check connection is active
         self.check_conn()
 
@@ -61,12 +64,12 @@ class DatabaseManager():
             return result
         
         #if it fails:
-        except sq.Error as e: 
+        except sq.Error:
             #rollback
             self._conn.rollback()
 
             #re-raise the error
-            raise e
+            raise sq.Error("Error writing, changes rolled back, try again")
         
     # close():
     def close(self):
