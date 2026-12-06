@@ -9,6 +9,16 @@ class DatabaseManager():
         self._conn = None
 
     def check_conn(self):
+        """ Helper function that checks connection to database
+        
+            Args:
+                N/A
+            Returns:
+                N/A
+
+            Raises:
+                Error: db connection doesn't exist
+        """
         if self._conn is None:
             raise sq.Error("There is no db connection, run connect(db)")
 
@@ -42,6 +52,18 @@ class DatabaseManager():
 
     # read(sql, params) → list of rows:
     def read(self, sql, params=()) -> list:
+        """ Returns all rows from database for SELECT 
+
+            Args:
+                sql: sql query to run
+                params: optional tuple for parameters
+
+            Returns:
+                list of rows fetched from database.
+
+            Raises:
+                Error: db connection doesn't exist
+        """
        # 1) check connection is active
         self.check_conn()
 
@@ -56,7 +78,19 @@ class DatabaseManager():
 
     # write(sql, params) → number of rows changed:
     def write(self, sql, params=()) -> int: 
+        """ Writes to database for UPDATE, INSERT, DELETE
 
+            Args:
+                sql: sql query to run
+                params: optional tuple for parameters
+
+            Returns:
+                number of rows changed in database.
+
+            Raises:
+                Error: db connection doesn't exist
+                Error: sql execution failed
+        """
         #1) check connection is active
         self.check_conn()
         
@@ -84,6 +118,17 @@ class DatabaseManager():
     
     # close():
     def close(self):
+        """ Closes connection to database
+        
+            Args:
+                N/A
+
+            Returns:
+                N/A
+
+            Raises:
+                N/A
+        """
 
         # 1) if the connection is active:
         if self._conn is None:
