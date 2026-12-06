@@ -47,17 +47,32 @@ class DatabaseManager(self):
         return self._conn != None
 
     def connect(db):
-#     1) connect to db
+     #1) connect to db
         try:
         # 2) store connection in self._conn
-            self._conn = sq.connect(db).cursor()
+            self._conn = sq.connect(db)
         except Error as e:
             return e
 
-#     3) turn on foreign keys
+     #3) turn on foreign keys
         self._conn.execute("PRAGMA foreign_keys = ON")
 
-#     (optional: set row_factory so columns can be looked up by name)
+     #(optional: set row_factory so columns can be looked up by name)
         self._conn.row_factory = sqlite3.Row
 
+
+
+    # read(sql, params) → list of rows:
+    def read(sql, params) -> list:
+    #     1) check connection is active
+        check_conn()
+
+    #     2) get a cursor from self._conn
+        cur = self._conn.cursor()
+
+    #     3) execute the sql with the params
+        cur.execute(sql, params)
+
+    #     4) fetch all rows and return them
+        return cur.fetchall()
 
