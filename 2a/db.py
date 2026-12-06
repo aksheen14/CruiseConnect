@@ -1,39 +1,38 @@
+"""
+Middleware between the frontend and the database. 
+Open/closes database, fetches/writes information, and returns errors 
+"""
 import sqlite3 as sq
 import os 
 
-
-
 class DatabaseManager():
+    """
+    Manages connecting, reading, writing, and disconnecting to database
+    create -> connect -> read/write -> close 
+    """
 
     def __init__(self):
         self._conn = None
 
     def check_conn(self):
-        """ Helper function that checks connection to database
+        """ 
+        Helper function that checks connection to database. Raises error if there is not one.
         
-            Args:
-                N/A
-            Returns:
-                N/A
-
-            Raises:
-                Error: db connection doesn't exist
+        Raises:
+            sqlite3.Error: db connection doesn't exist
         """
         if self._conn is None:
             raise sq.Error("There is no db connection, run connect(db)")
 
     def connect(self, db):
-        """ Connects to the db, stores the connection, turns on foreign keys,
-            sets up row.factory
+        """ 
+        Connects to the db, turns on foreign keys, and columns can be looked up by name. 
 
-            Args:
-                name: db file
+        Args:
+            db: db file path
 
-            Returns:
-                N/A
-
-            Raises:
-                Error: db file doesn't exist
+        Raises:
+            sqlite3.Error: db file doesn't exist
         """
      #1) connect to db
         if not os.path.isfile(db):
@@ -50,19 +49,20 @@ class DatabaseManager():
 
 
 
-    # read(sql, params) → list of rows:
     def read(self, sql, params=()) -> list:
-        """ Returns all rows from database for SELECT 
+        """ 
+        Returns all rows from database for SELECT. Values can be looked up by column name
 
-            Args:
-                sql: sql query to run
-                params: optional tuple for parameters
+        Args:
+            sql: sql query to run
+            params: optional tuple for placeholder "?" in order
 
-            Returns:
-                list of rows fetched from database.
+        Returns:
+            list of sqlite3 rows fetched from database.
 
-            Raises:
-                Error: db connection doesn't exist
+        Raises:
+            sqlite3.Error: db connection doesn't exist
+            sqlite3.Error: sql has a typo or names table that doesn't exist
         """
        # 1) check connection is active
         self.check_conn()
@@ -76,20 +76,21 @@ class DatabaseManager():
        # 4) fetch all rows and return them
         return cur.fetchall()
 
-    # write(sql, params) → number of rows changed:
     def write(self, sql, params=()) -> int: 
-        """ Writes to database for UPDATE, INSERT, DELETE
+        """ 
+        Writes to database for UPDATE, INSERT, DELETE. If returns 0, then no rows matched the conditions. Changes are rolled back first
 
-            Args:
-                sql: sql query to run
-                params: optional tuple for parameters
+        Args:
+            sql: sql query to run
+            params: optional tuple for values in query
 
-            Returns:
-                number of rows changed in database.
+        Returns:
+            number of rows changed in database
 
-            Raises:
-                Error: db connection doesn't exist
-                Error: sql execution failed
+        Raises:
+            sqlite3.Error: db connection doesn't exist
+            sqlite3.IntegrityError: integrity errors (e.g. constaint failures)
+            sqlite3.Error: sql has a typo or names table that doesn't exist
         """
         #1) check connection is active
         self.check_conn()
@@ -116,18 +117,9 @@ class DatabaseManager():
             #re-raise the error
             raise e 
     
-    # close():
     def close(self):
-        """ Closes connection to database
-        
-            Args:
-                N/A
-
-            Returns:
-                N/A
-
-            Raises:
-                N/A
+        """ 
+        Closes connection to database. Gracefully exits if connection is already closed.
         """
 
         # 1) if the connection is active:
