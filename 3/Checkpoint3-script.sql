@@ -15,7 +15,11 @@
 --    (also fires on cascade deletes), so the counter never drifts.
 -- 3. The Checkpoint 2 view and triggers are re-created below (idempotent) so the
 --    application database has everything it relies on after one .read.
--- No tables changed. The CHECK on ev_current_size rejects an RSVP to a full event.
+-- 4. New table Activity_Closure records excursions/events that staff closed once
+--    full ("Close Full Activity"). CREATE TABLE IF NOT EXISTS keeps it re-runnable.
+-- 5. New triggers trg_BlockClosedExcursion and trg_BlockClosedEvent refuse new
+--    bookings/RSVPs for a closed activity, even if its capacity is raised later.
+-- Existing tables are unchanged. The CHECK on ev_current_size rejects an RSVP to a full event.
 -- ============================================================================
 
 PRAGMA foreign_keys = ON;
@@ -83,6 +87,35 @@ BEGIN
     SET ev_current_size = ev_current_size - 1
     WHERE ev_event_id = OLD.ev_event_id;
 END;
+-- ----------------------------------------------------------------------------
+-- New table: closed activities (no booking or RSVP is accepted once closed)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS Activity_Closure (
+    ac_type VARCHAR(10) NOT NULL CHECK (ac_type IN ('EXCURSION', 'EVENT')),
+    ac_activity_id INTEGER NOT NULL,
+    ac_closed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (ac_type, ac_activity_id)
+);
+
+DROP TRIGGER IF EXISTS trg_BlockClosedExcursion;
+CREATE TRIGGER trg_BlockClosedExcursion
+BEFORE INSERT ON Books_Excursion
+FOR EACH ROW
+WHEN EXISTS (SELECT 1 FROM Activity_Closure
+             WHERE ac_type = 'EXCURSION' AND ac_activity_id = NEW.ex_excursion_id)
+BEGIN
+    SELECT RAISE(ABORT, 'excursion is closed');
+END;
+
+DROP TRIGGER IF EXISTS trg_BlockClosedEvent;
+CREATE TRIGGER trg_BlockClosedEvent
+BEFORE INSERT ON RSVPs_Event
+FOR EACH ROW
+WHEN EXISTS (SELECT 1 FROM Activity_Closure
+             WHERE ac_type = 'EVENT' AND ac_activity_id = NEW.ev_event_id)
+BEGIN
+    SELECT RAISE(ABORT, 'event is closed');
+END;
 -- ===== END SCHEMA OBJECTS =====
 
 -- ----------------------------------------------------------------------------
@@ -104,3 +137,20 @@ SELECT ev_event_id, ev_name, ev_capacity, ev_current_size FROM Event WHERE ev_ev
 DELETE FROM RSVPs_Event WHERE p_passenger_id = 150 AND ev_event_id = 1;
 
 SELECT ev_event_id, ev_name, ev_capacity, ev_current_size FROM Event WHERE ev_event_id = 1;
+
+-- ----------------------------------------------------------------------------
+-- Demo 3: close excursion 4 only if it is full (inserts nothing otherwise)
+-- ----------------------------------------------------------------------------
+INSERT OR IGNORE INTO Activity_Closure (ac_type, ac_activity_id)
+SELECT 'EXCURSION', X.ex_excursion_id FROM Excursion X
+WHERE X.ex_excursion_id = 4 AND X.ex_current_size >= X.ex_capacity;
+
+SELECT ac_type, ac_activity_id FROM Activity_Closure;
+
+-- ----------------------------------------------------------------------------
+-- Demo 4: reschedule event 3 (Update Event Schedules in the staff menu)
+-- ----------------------------------------------------------------------------
+UPDATE Event SET ev_event_time = '2027-03-03 17:00:00', ev_location = 'Sky Deck'
+WHERE ev_event_id = 3;
+
+SELECT ev_event_id, ev_name, ev_location, ev_event_time FROM Event WHERE ev_event_id = 3;
