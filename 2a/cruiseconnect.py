@@ -427,12 +427,213 @@ STAFF_ITEMS = [
 ]
 
 
-def passenger_placeholder(db):
-    """TODO (Aksheen): passenger-facing features are added here."""
-    print("  Passenger features are not implemented yet.")
+# --------------------------------------------------------------------------
+# Passenger menu actions
+# --------------------------------------------------------------------------
+# Excursions a passenger may still book: not full and not closed by staff.
+# The availability view alone is not enough, because a closed excursion whose
+# capacity was raised afterwards still shows as OPEN there.
+BOOKABLE_EXCURSIONS_SQL = (
+    "SELECT V.ex_excursion_id AS id, V.ex_port_name AS port, V.ex_description, "
+    "V.ex_excursion_date AS date, X.ex_cost AS cost, V.spots_left, V.availability "
+    "FROM View_ExcursionAvailability V "
+    "JOIN Excursion X ON V.ex_excursion_id = X.ex_excursion_id "
+    "WHERE V.availability <> 'FULL' "
+    "AND NOT EXISTS (SELECT 1 FROM Activity_Closure A "
+    "WHERE A.ac_type = 'EXCURSION' AND A.ac_activity_id = V.ex_excursion_id) ")
+
+# Each dining reservation holds its seats for 90 minutes from reservation_time.
+# Parameters, in order: venue id, new start time, new start time.
+SEATS_TAKEN_SQL = (
+    "SELECT COALESCE(SUM(party_size), 0) AS taken FROM Reserves_Dining "
+    "WHERE dv_venue_id = ? "
+    "AND reservation_time < datetime(?, '+90 minutes') "
+    "AND datetime(reservation_time, '+90 minutes') > ?")
 
 
-PASSENGER_ITEMS = [("Passenger services (coming soon)", passenger_placeholder)]
+def ask_passenger(db):
+    """
+    Asks for a passenger id and confirms that the passenger exists.
+
+    Returns:
+        the passenger's row (p_passenger_id, p_name), or None if the user
+        cancelled or the id does not exist
+    """
+    passenger_id = ask_int("Your passenger id")
+    if passenger_id is None:
+        return None
+    person = db.read("SELECT p_passenger_id, p_name FROM Passenger WHERE p_passenger_id = ?",
+                     (passenger_id,))
+    if not person:
+        print(f"  No passenger with id {passenger_id}.")
+        return None
+    print(f"  Welcome, {person[0]['p_name']}.")
+    return person[0]
+
+
+def browse_excursions(db):
+    """Passenger 1: list bookable excursions, optionally at one port (view + join)."""
+    show(db, "SELECT DISTINCT ex_port_name AS port FROM Excursion ORDER BY ex_port_name")
+    port = ask_text("Port to filter by (Enter for all ports)")
+    if port is None:
+        show(db, BOOKABLE_EXCURSIONS_SQL + "ORDER BY date, port")
+    else:
+        show(db, BOOKABLE_EXCURSIONS_SQL + "AND V.ex_port_name = ? ORDER BY date", (port,))
+
+
+def book_excursion(db):
+    """Passenger 2: book an excursion; trg_AfterExcursionBooking raises its count."""
+    person = ask_passenger(db)
+    if person is None:
+        return
+    show(db, BOOKABLE_EXCURSIONS_SQL + "ORDER BY date, port")
+    ex_id = ask_int("Excursion id")
+    if ex_id is None:
+        return
+
+    ex = db.read("SELECT ex_description, ex_capacity, ex_current_size "
+                 "FROM Excursion WHERE ex_excursion_id = ?", (ex_id,))
+    if not ex:
+        print(f"  Rejected: no excursion with id {ex_id}.")
+        return
+    ex = ex[0]
+    if db.read("SELECT 1 FROM Activity_Closure WHERE ac_type = 'EXCURSION' AND ac_activity_id = ?", (ex_id,)):
+        print(f"  Rejected: {ex['ex_description']} has been closed.")
+        return
+    if ex["ex_current_size"] >= ex["ex_capacity"]:
+        print(f"  Rejected: {ex['ex_description']} is full "
+              f"({ex['ex_current_size']} of {ex['ex_capacity']}).")
+        return
+    try:
+        # The WHERE repeats the space and duplicate checks inside the database.
+        changed = db.write(
+            "INSERT INTO Books_Excursion (p_passenger_id, ex_excursion_id) "
+            "SELECT ?, X.ex_excursion_id FROM Excursion X "
+            "WHERE X.ex_excursion_id = ? AND X.ex_current_size < X.ex_capacity "
+            "AND NOT EXISTS (SELECT 1 FROM Books_Excursion B "
+            "WHERE B.p_passenger_id = ? AND B.ex_excursion_id = X.ex_excursion_id)",
+            (person["p_passenger_id"], ex_id, person["p_passenger_id"]))
+    except sq.Error as e:
+        print(f"  Rejected by the database: {e}")
+        return
+    if changed == 0:
+        print(f"  You are already booked on {ex['ex_description']}.")
+        return
+    now = db.read("SELECT ex_current_size, ex_capacity FROM Excursion WHERE ex_excursion_id = ?", (ex_id,))[0]
+    print(f"  Done: booked {ex['ex_description']}. "
+          f"Excursion is now {now['ex_current_size']}/{now['ex_capacity']} (updated by trigger).")
+
+
+def cancel_booking(db):
+    """Passenger 3: cancel an excursion booking (DELETE); trg_AfterExcursionCancel lowers its count."""
+    person = ask_passenger(db)
+    if person is None:
+        return
+    bookings = db.read("SELECT X.ex_excursion_id AS id, X.ex_port_name AS port, X.ex_description, "
+                       "X.ex_excursion_date AS date "
+                       "FROM Books_Excursion B "
+                       "JOIN Excursion X ON B.ex_excursion_id = X.ex_excursion_id "
+                       "WHERE B.p_passenger_id = ? ORDER BY date", (person["p_passenger_id"],))
+    print()
+    print_table(bookings)
+    if not bookings:
+        print("  You have no excursion bookings to cancel.")
+        return
+    ex_id = ask_int("Excursion id to cancel")
+    if ex_id is None:
+        return
+    changed = db.write("DELETE FROM Books_Excursion WHERE p_passenger_id = ? AND ex_excursion_id = ?",
+                       (person["p_passenger_id"], ex_id))
+    if changed == 0:
+        print(f"  Nothing changed: you are not booked on excursion {ex_id}.")
+        return
+    now = db.read("SELECT ex_description, ex_current_size, ex_capacity FROM Excursion "
+                  "WHERE ex_excursion_id = ?", (ex_id,))[0]
+    print(f"  Done: cancelled {now['ex_description']}. "
+          f"Excursion is now {now['ex_current_size']}/{now['ex_capacity']} (updated by trigger).")
+
+
+def reserve_dining(db):
+    """
+    Passenger 4: reserve a table. A reservation holds its seats for 90 minutes, so
+    it is accepted only if every party overlapping that window still leaves room.
+    """
+    person = ask_passenger(db)
+    if person is None:
+        return
+    show(db, "SELECT dv_venue_id AS id, dv_name AS venue, dv_cuisine_type AS cuisine, "
+             "dv_capacity AS seats FROM Dining_Venues ORDER BY dv_venue_id")
+    venue_id = ask_int("Venue id")
+    if venue_id is None:
+        return
+    venue = db.read("SELECT dv_name, dv_capacity FROM Dining_Venues WHERE dv_venue_id = ?", (venue_id,))
+    if not venue:
+        print(f"  Rejected: no venue with id {venue_id}.")
+        return
+    venue = venue[0]
+    when = ask_datetime("Reservation time")
+    if when is None:
+        return
+    party = ask_int(f"Party size (up to {venue['dv_capacity']})")
+    if party is None:
+        return
+
+    if db.read("SELECT 1 FROM Reserves_Dining WHERE p_passenger_id = ? AND dv_venue_id = ? "
+               "AND reservation_time = ?", (person["p_passenger_id"], venue_id, when)):
+        print(f"  You already have a reservation at {venue['dv_name']} at {when}.")
+        return
+    taken = db.read(SEATS_TAKEN_SQL, (venue_id, when, when))[0]["taken"]
+    if party + taken > venue["dv_capacity"]:
+        print(f"  Rejected: {venue['dv_name']} has {venue['dv_capacity'] - taken} of "
+              f"{venue['dv_capacity']} seats free between {when} and 90 minutes later.")
+        return
+    # Parameters, in order: passenger, time, party, venue, then the seat check
+    # (party, time, time) and the duplicate check (passenger, time).
+    changed = db.write(
+        "INSERT INTO Reserves_Dining (p_passenger_id, dv_venue_id, reservation_time, party_size) "
+        "SELECT ?, V.dv_venue_id, ?, ? FROM Dining_Venues V WHERE V.dv_venue_id = ? "
+        "AND ? + (SELECT COALESCE(SUM(R.party_size), 0) FROM Reserves_Dining R "
+        "WHERE R.dv_venue_id = V.dv_venue_id "
+        "AND R.reservation_time < datetime(?, '+90 minutes') "
+        "AND datetime(R.reservation_time, '+90 minutes') > ?) <= V.dv_capacity "
+        "AND NOT EXISTS (SELECT 1 FROM Reserves_Dining R "
+        "WHERE R.p_passenger_id = ? AND R.dv_venue_id = V.dv_venue_id AND R.reservation_time = ?)",
+        (person["p_passenger_id"], when, party, venue_id,
+         party, when, when,
+         person["p_passenger_id"], when))
+    if changed == 0:
+        print("  Rejected: those seats were just taken. Please choose another time.")
+        return
+    print(f"  Done: table for {party} at {venue['dv_name']} on {when}.")
+
+
+def view_itinerary(db):
+    """Passenger 5: every excursion, dining reservation, and event in one list (UNION ALL)."""
+    person = ask_passenger(db)
+    if person is None:
+        return
+    pid = person["p_passenger_id"]
+    show(db, "SELECT 'EXCURSION' AS type, X.ex_description AS activity, X.ex_excursion_date AS time "
+             "FROM Books_Excursion B JOIN Excursion X ON B.ex_excursion_id = X.ex_excursion_id "
+             "WHERE B.p_passenger_id = ? "
+             "UNION ALL "
+             "SELECT 'DINING', V.dv_name || ' (party of ' || R.party_size || ')', R.reservation_time "
+             "FROM Reserves_Dining R JOIN Dining_Venues V ON R.dv_venue_id = V.dv_venue_id "
+             "WHERE R.p_passenger_id = ? "
+             "UNION ALL "
+             "SELECT 'EVENT', E.ev_name || ' @ ' || E.ev_location, E.ev_event_time "
+             "FROM RSVPs_Event S JOIN Event E ON S.ev_event_id = E.ev_event_id "
+             "WHERE S.p_passenger_id = ? "
+             "ORDER BY time", (pid, pid, pid))
+
+
+PASSENGER_ITEMS = [
+    ("Browse excursions with spots left", browse_excursions),
+    ("Book an excursion", book_excursion),
+    ("Cancel an excursion booking", cancel_booking),
+    ("Reserve a dining table", reserve_dining),
+    ("View my itinerary", view_itinerary),
+]
 
 
 def main():

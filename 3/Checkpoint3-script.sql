@@ -19,6 +19,8 @@
 --    full ("Close Full Activity"). CREATE TABLE IF NOT EXISTS keeps it re-runnable.
 -- 5. New triggers trg_BlockClosedExcursion and trg_BlockClosedEvent refuse new
 --    bookings/RSVPs for a closed activity, even if its capacity is raised later.
+-- 6. New trigger trg_AfterExcursionCancel lowers Excursion.ex_current_size when a
+--    booking is deleted (used by the passenger menu "Cancel a booking").
 -- Existing tables are unchanged. The CHECK on ev_current_size rejects an RSVP to a full event.
 -- ============================================================================
 
@@ -87,6 +89,19 @@ BEGIN
     SET ev_current_size = ev_current_size - 1
     WHERE ev_event_id = OLD.ev_event_id;
 END;
+
+-- ----------------------------------------------------------------------------
+-- New trigger 3: cancelled excursion booking lowers the excursion's count
+-- ----------------------------------------------------------------------------
+DROP TRIGGER IF EXISTS trg_AfterExcursionCancel;
+CREATE TRIGGER trg_AfterExcursionCancel
+AFTER DELETE ON Books_Excursion
+FOR EACH ROW
+BEGIN
+    UPDATE Excursion
+    SET ex_current_size = ex_current_size - 1
+    WHERE ex_excursion_id = OLD.ex_excursion_id;
+END;
 -- ----------------------------------------------------------------------------
 -- New table: closed activities (no booking or RSVP is accepted once closed)
 -- ----------------------------------------------------------------------------
@@ -154,3 +169,20 @@ UPDATE Event SET ev_event_time = '2027-03-03 17:00:00', ev_location = 'Sky Deck'
 WHERE ev_event_id = 3;
 
 SELECT ev_event_id, ev_name, ev_location, ev_event_time FROM Event WHERE ev_event_id = 3;
+
+-- ----------------------------------------------------------------------------
+-- Demo 5: book passenger 140 on excursion 2, then cancel; the count goes up and back down
+-- ----------------------------------------------------------------------------
+INSERT INTO Books_Excursion (p_passenger_id, ex_excursion_id)
+SELECT 140, X.ex_excursion_id
+FROM Excursion X
+WHERE X.ex_excursion_id = 2
+  AND X.ex_current_size < X.ex_capacity
+  AND NOT EXISTS (SELECT 1 FROM Books_Excursion B
+                  WHERE B.p_passenger_id = 140 AND B.ex_excursion_id = X.ex_excursion_id);
+
+SELECT ex_excursion_id, ex_description, ex_capacity, ex_current_size FROM Excursion WHERE ex_excursion_id = 2;
+
+DELETE FROM Books_Excursion WHERE p_passenger_id = 140 AND ex_excursion_id = 2;
+
+SELECT ex_excursion_id, ex_description, ex_capacity, ex_current_size FROM Excursion WHERE ex_excursion_id = 2;
