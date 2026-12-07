@@ -83,7 +83,7 @@ Added in Checkpoint 3:
 Dining venues have no stored occupancy. Each reservation holds its seats for 90 minutes
 from its start time, so free seats are calculated from overlapping reservations.
 
-The ER diagram and use case diagram are in `3/er-diagram.png` and `3/use-case-diagram.png`.
+The ER diagram and use case diagram are in `3/er-diagram.png` and `3/use-case-diagram.png`. The design specification is `3/Checkpoint3-specs.pdf`.
 
 ## Repository layout
 
