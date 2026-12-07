@@ -89,18 +89,19 @@ def ask_datetime(prompt):
             print("  That is not a valid date and time, e.g. 2027-03-03 17:00.")
 
 
-def ask_choice(title, options):
+def ask_choice(title, options, zero_label="Back"):
     """
     Prints a numbered menu and returns the chosen number (0 = back/exit).
 
     Args:
         title: heading text
         options: list of option labels, numbered from 1
+        zero_label: text for option 0 ("Back" for submenus, "Exit" for the main menu)
     """
     print(f"\n=== {title} ===")
     for i, label in enumerate(options, 1):
         print(f"  {i}. {label}")
-    print("  0. Back" if title != "CruiseConnect" else "  0. Exit")
+    print(f"  0. {zero_label}")
     while True:
         text = input("Choose an option: ").strip()
         if text.isdigit() and 0 <= int(text) <= len(options):
@@ -191,7 +192,7 @@ def rsvp_passenger(db):
         print(f"  Rejected: no passenger with id {passenger_id}.")
         return
     if event[0]["ev_current_size"] >= event[0]["ev_capacity"]:
-        print(f"  Rejected: {event[0]['ev_name']} is full ({event[0]['ev_capacity']} of {event[0]['ev_capacity']}).")
+        print(f"  Rejected: {event[0]['ev_name']} is full ({event[0]['ev_current_size']} of {event[0]['ev_capacity']}).")
         return
     if db.read("SELECT 1 FROM Activity_Closure WHERE ac_type = 'EVENT' AND ac_activity_id = ?", (event_id,)):
         print(f"  Rejected: {event[0]['ev_name']} has been closed.")
@@ -431,16 +432,14 @@ STAFF_ITEMS = [
 # Passenger menu actions
 # --------------------------------------------------------------------------
 # Excursions a passenger may still book: not full and not closed by staff.
-# The availability view alone is not enough, because a closed excursion whose
-# capacity was raised afterwards still shows as OPEN there.
+# The availability view reports CLOSED for closed excursions, even if their
+# capacity was raised afterwards.
 BOOKABLE_EXCURSIONS_SQL = (
     "SELECT V.ex_excursion_id AS id, V.ex_port_name AS port, V.ex_description, "
     "V.ex_excursion_date AS date, X.ex_cost AS cost, V.spots_left, V.availability "
     "FROM View_ExcursionAvailability V "
     "JOIN Excursion X ON V.ex_excursion_id = X.ex_excursion_id "
-    "WHERE V.availability <> 'FULL' "
-    "AND NOT EXISTS (SELECT 1 FROM Activity_Closure A "
-    "WHERE A.ac_type = 'EXCURSION' AND A.ac_activity_id = V.ex_excursion_id) ")
+    "WHERE V.availability NOT IN ('FULL', 'CLOSED') ")
 
 # Each dining reservation holds its seats for 90 minutes from reservation_time.
 # Parameters, in order: venue id, new start time, new start time.
@@ -653,7 +652,7 @@ def main():
         return 1
     try:
         while True:
-            choice = ask_choice("CruiseConnect", ["Staff menu", "Passenger menu"])
+            choice = ask_choice("CruiseConnect", ["Staff menu", "Passenger menu"], zero_label="Exit")
             if choice == 0:
                 break
             if choice == 1:

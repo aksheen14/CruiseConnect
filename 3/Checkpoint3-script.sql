@@ -21,6 +21,7 @@
 --    bookings/RSVPs for a closed activity, even if its capacity is raised later.
 -- 6. New trigger trg_AfterExcursionCancel lowers Excursion.ex_current_size when a
 --    booking is deleted (used by the passenger menu "Cancel a booking").
+-- 7. View_ExcursionAvailability now reports CLOSED for closed excursions.
 -- Existing tables are unchanged. The CHECK on ev_current_size rejects an RSVP to a full event.
 -- ============================================================================
 
@@ -38,6 +39,8 @@ SELECT
     ex_excursion_date,
     ex_capacity - ex_current_size AS spots_left,
     CASE
+        WHEN EXISTS (SELECT 1 FROM Activity_Closure A
+                     WHERE A.ac_type = 'EXCURSION' AND A.ac_activity_id = ex_excursion_id) THEN 'CLOSED'
         WHEN ex_current_size >= ex_capacity THEN 'FULL'
         WHEN ex_current_size * 100 >= ex_capacity * 80 THEN 'ALMOST FULL'
         ELSE 'OPEN'
