@@ -5,6 +5,7 @@ Both partners must speak. Anything in `[TBD]` still needs to be decided or fille
 
 - Demo date and time: `[TBD]`
 - Laptop used for the demo: `[TBD: Aksheen / Trinabh]`
+- Rehearsal: `[TBD: date and time]`
 
 ---
 
@@ -23,7 +24,6 @@ Both partners must speak. Anything in `[TBD]` still needs to be decided or fille
    python3 2a/cruiseconnect.py
    ```
 
-- [ ] `[TODO Trinabh]` Replace the ER diagram on slide 3 with the updated one (no `dv_current_size`, add `Activity_Closure`), then shorten the caption.
 - [ ] `[TODO]` Rehearse once with a timer; the demo must fit in 5 minutes.
 
 ---
@@ -47,7 +47,7 @@ Hand-off line to the demo: `[TBD]`
 
 Press Enter on the `python3` command. Bold text is what to type.
 
-### Passenger menu — presenter `[TBD]`, ~2.5 min
+### Passenger menu — presenter Aksheen, ~2.5 min
 
 From the main menu choose the Passenger menu (option **2**).
 
@@ -64,7 +64,7 @@ Optional, if time allows: Browse with port **`Nassau' OR '1'='1`** returns no ro
 
 Back to the main menu, then the Staff menu.
 
-### Staff menu — presenter `[TBD]`, ~2.5 min
+### Staff menu — presenter Trinabh, ~2.5 min
 
 | # | Type | Expected result | Say |
 |---|---|---|---|
