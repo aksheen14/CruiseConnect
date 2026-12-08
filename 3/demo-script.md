@@ -1,8 +1,12 @@
 # CruiseConnect: Checkpoint 3 Presentation and Demo Script
 
 Slot: 10 minutes total. 1 min setup, 2 min presentation, 5 min demo, 2 min Q&A.
-Both partners must speak. 
---
+Both partners must speak.
+
+- Demo: Wednesday, Dec 9, 2026
+- Laptop: Aksheen's
+
+---
 
 ## Before the slot (setup, 1 minute)
 
@@ -19,22 +23,18 @@ Both partners must speak.
    python3 2a/cruiseconnect.py
    ```
 
-- [ ] `[TODO]` Rehearse once with a timer; the demo must fit in 5 minutes.
-
 ---
 
 ## Part 1: Presentation (2 minutes)
 
 | Slide | Presenter | Time | What to say |
 |---|---|---|---|
-| 1. Title | `[TBD]` | ~20 s | Crew track cabins, excursions, dining and events in separate lists, so counts drift and ships get overbooked. CruiseConnect puts it all in one SQLite database that enforces the capacity rules. `[TBD: opening hook]` |
-| 2. Who does what | `[TBD]` | ~20 s | Two users: passengers (browse, book, cancel, dine, itinerary) and staff (RSVPs, capacity, closing, cabins, events). Every booking includes a capacity check. |
-| 3. Entities | `[TBD]` | ~25 s | 6 entities, 8 relationships, 3 many-to-many through junction tables, plus `Activity_Closure`. Dining uses 90-minute seatings; counts are kept by triggers. |
-| 4. Tech stack | `[TBD]` | ~20 s | SQLite, Python menu app, and `db.py` as the only code that talks to the database (commit or rollback on every write). |
-| 5. Parameterization | `[TBD]` | ~20 s | Every value is validated and bound as a `?` parameter, so input never becomes SQL. |
-| 6. Complexity | `[TBD]` | ~15 s | Point at one example each: CTE + window, `UNION ALL`, the view, the triggers. "The demo shows them working." |
-
-Hand-off line to the demo: `[TBD]`
+| 1. Title | Aksheen | ~20 s | Crew track cabins, excursions, dining and events in separate lists, so counts drift and ships get overbooked. CruiseConnect puts it all in one SQLite database that enforces the capacity rules. |
+| 2. Who does what | Trinabh | ~20 s | Two users: passengers (browse, book, cancel, dine, itinerary) and staff (RSVPs, capacity, closing, cabins, events). Every booking includes a capacity check. |
+| 3. Entities | Aksheen | ~25 s | 6 entities, 8 relationships, 3 many-to-many through junction tables, plus `Activity_Closure`. Dining uses 90-minute seatings; counts are kept by triggers. |
+| 4. Tech stack | Trinabh | ~20 s | SQLite, Python menu app, and `db.py` as the only code that talks to the database (commit or rollback on every write). |
+| 5. Parameterization | Aksheen | ~20 s | Every value is validated and bound as a `?` parameter, so input never becomes SQL. |
+| 6. Complexity | Trinabh | ~15 s | Point at one example each: CTE + window, `UNION ALL`, the view, the triggers. "The demo shows them working." |
 
 ---
 
