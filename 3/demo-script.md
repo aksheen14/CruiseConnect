@@ -46,7 +46,7 @@ Press Enter on the `python3` command. Bold text is what to type.
 
 From the main menu choose the Passenger menu (option **2**).
 
-**P1: Browse excursions.** Type **1**, port **nassau**, TALK, Type **2**, passenger **140**, excursion **4**, TALK
+**P1: Browse excursions.** Type **2**, Type **2**, passenger **140**, excursion **4**, TALK
 * Only excursions 5 and 6 are listed. Nassau also has a snorkeling tour (excursion 4), but it's full, so it's hidden. Booking it anyway shows: "Rejected: Nassau Snorkeling Reef Tour is full (8 of 8)."
 * The port search ignores upper and lower case, and the list comes from our view, which hides full and closed excursions.
 
